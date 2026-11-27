@@ -20,3 +20,5 @@ next-env.d.ts
 /test-results
 
 /.nextdev
+
+/.workbuddy/
