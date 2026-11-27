@@ -43,8 +43,8 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between md:justify-end">
+        <div className="flex items-center gap-2.5 md:hidden">
           <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-primary font-serif text-[17px] text-white">
             生
           </span>

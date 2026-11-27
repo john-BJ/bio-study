@@ -82,7 +82,7 @@ export default function HomeHero({
                 <div className="book-spine" />
                 <div className="book-face">
                   <span className="book-title">高中必修</span>
-                  <span className="book-sub">理 论</span>
+                  <span className="book-sub">理论</span>
                 </div>
               </div>
             </div>
@@ -99,7 +99,8 @@ export default function HomeHero({
               <span className="label-meta">{modeLabel}</span>
               <h1 className="mt-1.5 font-serif text-[28px] font-bold leading-none">学习</h1>
               <p className="mt-2 text-[12px] text-muted">
-                {bankName} · 共 {total} 题{remaining < count && remaining > 0 ? ` · 本库仅剩 ${remaining} 题未做` : ""}
+                {bankName} · 共 {total} 题
+                {remaining < total && remaining > 0 ? ` · 本库仅剩 ${remaining} 题未做` : ""}
               </p>
             </div>
 
