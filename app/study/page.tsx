@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import StudyRunner from "@/components/StudyRunner";
+import StudyRunner from "@/components/study/StudyRunner";
 
 export const dynamic = "force-dynamic";
 

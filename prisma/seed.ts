@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { cards } from "./cards";
+import { cards } from "./data/cards";
 
 const prisma = new PrismaClient();
 

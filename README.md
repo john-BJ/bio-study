@@ -116,12 +116,20 @@ app/
   study/            答题页与结算页（全屏布局）
   admin/            后台（独立布局 + 角色守卫）
   api/              auth / study / mistakes / settings / checkin / me / admin
-components/          UI 组件（答题器、设置、错题本、后台编辑器等）
+  login/            登录页；change-password/ 强制改密页
+components/
+  layout/           导航与框架（DesktopNav / TabBar / AdminNav）
+  study/            答题链路（StudyRunner / ResultActions / StartReview）
+  admin/            后台业务组件（题库编辑、批量导入、账号管理）
+  *.tsx             页面级组件（首页、错题本、设置、概念卡、个人中心、通用富文本）
 lib/                鉴权、题库定义、判分与队列、导入与后台校验
-prisma/             schema、seed、概念卡数据
-public/uploads/     题目图片（示例图为 SVG）
+prisma/
+  schema.prisma     数据模型
+  seed.ts           种子脚本（账号 / 题库 / 概念卡）
+  data/cards.ts     概念卡数据
+public/uploads/     题目图片（示例图为 SVG，位于 sample/）
 scripts/            smoke.mjs 冒烟验收、reset-demo.mjs 清数据
-docs/               冒烟验收报告
+docs/               冒烟验收报告、验收清单执行记录
 middleware.ts       未登录跳转与 redirect 参数
 ```
 
@@ -164,17 +172,16 @@ BASE_URL=http://localhost:3000 npm run smoke
 
 ---
 
-## 九、上传到 GitHub
+## 九、仓库
 
-仓库已按可直接推送的状态准备（`.gitignore` 已排除 `node_modules`、`.next`、`.env`、`prisma/dev.db`，示例图 `public/uploads/sample` 保留）：
+代码托管：<https://github.com/john-BJ/bio-study>（`main` 分支）
+
+仓库已按可直接提交的状态整理：`.gitignore` 排除 `node_modules`、`.next`、`.nextdev`、`.env`、本地数据库 `prisma/*.db` 与 `tsconfig.tsbuildinfo`，仅保留示例图 `public/uploads/sample`。克隆后按「一、快速开始」执行 `npm install && npm run setup && npm run dev` 即可得到同样的 6 个账号与 30 道示例题。
 
 ```bash
-git remote add origin git@github.com:<你的账号>/bio-study.git
-git branch -M main
-git push -u origin main
+git clone https://github.com/john-BJ/bio-study.git
+cd bio-study
 ```
-
-克隆后按「一、快速开始」执行 `npm install && npm run setup && npm run dev` 即可得到同样的 6 个账号与 30 道示例题。
 
 ## 十、许可
 

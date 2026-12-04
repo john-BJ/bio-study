@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { BANK_MAP } from "@/lib/banks";
 import { plainText } from "@/lib/questions";
-import ResultActions from "@/components/ResultActions";
+import ResultActions from "@/components/study/ResultActions";
 
 export const dynamic = "force-dynamic";
 

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/study";
 import { BANK_MAP } from "@/lib/banks";
 import { fmt, kps, plainText } from "@/lib/questions";
-import StartReview from "@/components/StartReview";
+import StartReview from "@/components/study/StartReview";
 
 export const dynamic = "force-dynamic";
 

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import TabBar from "@/components/TabBar";
-import DesktopNav from "@/components/DesktopNav";
+import TabBar from "@/components/layout/TabBar";
+import DesktopNav from "@/components/layout/DesktopNav";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
