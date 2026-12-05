@@ -11,6 +11,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "setup": "prisma db push && tsx prisma/seed.ts",
     "smoke": "node scripts/smoke.mjs",
+    "check:chapters": "node scripts/chapter-check.mjs",
     "reset-demo": "node scripts/reset-demo.mjs",
     "typecheck": "tsc --noEmit"
   },

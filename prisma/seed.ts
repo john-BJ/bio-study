@@ -1,6 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { cards } from "./data/cards";
+import { BANKS } from "../lib/banks";
+import { TEXTBOOK_MAP, chapterName, findTextbook } from "../lib/textbook";
 
 const prisma = new PrismaClient();
 
@@ -30,6 +32,8 @@ const B2 = "必修2 遗传与进化";
 const E1 = "选必1 稳态与调节";
 const E2 = "选必2 生物与环境";
 const E3 = "选必3 生物技术与工程";
+
+const bankLabel = (key: string) => BANKS.find((b) => b.key === key)?.short ?? key;
 
 const OPT = (a: string, b: string, c?: string, d?: string, notes: (string | undefined)[] = []) => {
   const texts = [a, b, c, d].filter((v): v is string => typeof v === "string");
@@ -886,11 +890,30 @@ async function main() {
     });
   }
 
+  // 章节归类校验：每道题都必须能落到「教材 → 章」目录上，且册与题库匹配
+  const problems: string[] = [];
+  const summary = new Map<string, number>();
+  for (const q of questions) {
+    const tb = findTextbook(q.book);
+    const bankBooks = BANKS.find((b) => b.key === q.bank)?.books ?? [];
+    if (!tb) problems.push(`${q.id} 教材无法识别：${q.book}`);
+    else if (!bankBooks.includes(tb.book)) problems.push(`${q.id} 册不属于该题库：${q.bank} / ${tb.book}`);
+    const chap = chapterName(q.book, q.chapter);
+    const inCatalog = !!tb && tb.chapters.some((c) => c.name === chap);
+    if (!inCatalog) problems.push(`${q.id} 章节不在教材目录：${q.book} / ${q.chapter}`);
+    const label = `${bankLabel(q.bank)} ｜ ${tb?.short ?? q.book} ｜ ${chap}`;
+    summary.set(label, (summary.get(label) ?? 0) + 1);
+  }
+  if (problems.length) {
+    console.error("章节归类校验未通过：", problems);
+    throw new Error(`有 ${problems.length} 道题的章节归属无法识别`);
+  }
+
   for (const q of questions) {
     const data = {
       bank: q.bank,
-      book: q.book,
-      chapter: q.chapter,
+      book: findTextbook(q.book)?.book ?? q.book,
+      chapter: chapterName(q.book, q.chapter),
       section: q.section,
       knowledgePoints: JSON.stringify(q.kps),
       type: q.type,
@@ -926,7 +949,7 @@ async function main() {
       data: {
         bank: book.startsWith("必修") ? "req_theory" : "ele_theory",
         book,
-        chapter,
+        chapter: chapterName(book, chapter),
         term,
         definition,
         contrast,
@@ -937,6 +960,10 @@ async function main() {
   }
 
   console.log(`seed 完成：${users} 个账号，${count} 道题，${cards.length} 张概念卡`);
+  console.log("章节归类统计（题库 ｜ 教材 ｜ 章节：题数）");
+  Array.from(summary.entries())
+    .sort((a, b) => a[0].localeCompare(b[0], "zh"))
+    .forEach(([label, n]) => console.log(`  ${label}：${n}`));
 }
 
 main()

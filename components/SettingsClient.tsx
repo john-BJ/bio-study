@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Minus, Plus, X } from "lucide-react";
 import { COUNT_MAX, COUNT_MIN, COUNT_STEP, GRADES, MODES } from "@/lib/banks";
+import type { ScopeBookNode } from "@/lib/textbook";
 
 interface Settings {
   bank: string;
@@ -22,14 +23,14 @@ interface BankItem {
 export default function SettingsClient({
   initial,
   banks,
-  chapters,
+  chapterTree,
   kps,
   checkinDays,
   today,
 }: {
   initial: Settings;
   banks: BankItem[];
-  chapters: string[];
+  chapterTree: ScopeBookNode[];
   kps: string[];
   checkinDays: string[];
   today: string;
@@ -74,6 +75,31 @@ export default function SettingsClient({
     const cur = s.scope[group];
     const next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
     save({ scope: { ...s.scope, [group]: next } });
+  }
+
+  const chapterSet = useMemo(() => new Set(s.scope.chapters), [s.scope.chapters]);
+
+  const selectedQuestions = useMemo(
+    () =>
+      chapterTree.reduce(
+        (n, b) => n + b.chapters.filter((c) => chapterSet.has(c.key)).reduce((m, c) => m + c.count, 0),
+        0
+      ),
+    [chapterTree, chapterSet]
+  );
+
+  function toggleChapter(key: string) {
+    const cur = s.scope.chapters;
+    save({ scope: { ...s.scope, chapters: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] } });
+  }
+
+  function toggleBook(node: ScopeBookNode) {
+    const keys = node.chapters.map((c) => c.key);
+    const allOn = keys.length > 0 && keys.every((k) => chapterSet.has(k));
+    const next = allOn
+      ? s.scope.chapters.filter((k) => !keys.includes(k))
+      : Array.from(new Set([...s.scope.chapters, ...keys]));
+    save({ scope: { ...s.scope, chapters: next } });
   }
 
   const pct = ((s.count - COUNT_MIN) / (COUNT_MAX - COUNT_MIN)) * 100;
@@ -202,30 +228,111 @@ export default function SettingsClient({
           ))}
         </div>
         <p className="mt-1.5 px-1 text-[12px] text-muted">{modeHint}</p>
+      </section>
 
-        {s.mode === "topic" && (
-          <div className="card mt-3 p-3.5">
-            <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">
-              {(
-                [
-                  ["chapters", "章节"],
-                  ["books", "册"],
-                  ["kps", "知识点"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  onClick={() => setScopeTab(k)}
-                  className={`rounded-full px-3 py-1 text-[12px] ${
-                    scopeTab === k ? "bg-primary text-white" : "border border-line bg-white text-muted"
+      {/* 章节范围 */}
+      <section>
+        <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
+          <h2 className="text-[15px] font-medium text-[#4A463C]">章节范围</h2>
+          <span className="text-[12px] text-muted">三种模式都只在此范围内出题</span>
+        </div>
+        <div className="card p-3.5">
+          <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">
+            {(
+              [
+                ["chapters", "章节"],
+                ["books", "教材"],
+                ["kps", "知识点"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setScopeTab(k)}
+                className={`rounded-full px-3 py-1 text-[12px] ${
+                  scopeTab === k ? "bg-primary text-white" : "border border-line bg-white text-muted"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {scopeTab === "chapters" ? (
+            <div className="max-h-[320px] space-y-2 overflow-y-auto pr-0.5">
+              <button
+                onClick={() => save({ scope: { ...s.scope, chapters: [] } })}
+                className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-[12px] ${
+                  s.scope.chapters.length === 0
+                    ? "border-primary bg-okbg text-primary"
+                    : "border-line bg-white text-[#5A564B]"
+                }`}
+              >
+                <span
+                  className={`flex h-4 w-4 items-center justify-center rounded-[4px] border ${
+                    s.scope.chapters.length === 0 ? "border-primary bg-primary text-white" : "border-line"
                   }`}
                 >
-                  {label}
-                </button>
-              ))}
+                  {s.scope.chapters.length === 0 && <Check size={11} strokeWidth={3} />}
+                </span>
+                全部章节
+                <span className="ml-auto text-[11px] text-muted">
+                  {chapterTree.reduce((n, b) => n + b.count, 0)} 题
+                </span>
+              </button>
+
+              {chapterTree.map((book) => {
+                const keys = book.chapters.map((c) => c.key);
+                const on = keys.filter((k) => chapterSet.has(k)).length;
+                const allOn = keys.length > 0 && on === keys.length;
+                return (
+                  <div key={book.book} className="rounded-lg border border-line bg-white">
+                    <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+                      <button onClick={() => toggleBook(book)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                            allOn ? "border-primary bg-primary text-white" : on > 0 ? "border-primary text-primary" : "border-line"
+                          }`}
+                        >
+                          {allOn ? <Check size={11} strokeWidth={3} /> : on > 0 ? <span className="h-[2px] w-2 rounded bg-primary" /> : null}
+                        </span>
+                        <span className="truncate text-[13px] font-medium">{book.short}</span>
+                        <span className="truncate text-[12px] text-muted">{book.title}</span>
+                      </button>
+                      <span className="shrink-0 text-[11px] text-muted">{book.count} 题</span>
+                      <button onClick={() => toggleBook(book)} className="shrink-0 text-[11px] text-primary">
+                        {allOn ? "取消" : "全选"}
+                      </button>
+                    </div>
+                    <ul className="divide-y divide-line/70">
+                      {book.chapters.map((c) => {
+                        const picked = chapterSet.has(c.key);
+                        return (
+                          <li key={c.key}>
+                            <button onClick={() => toggleChapter(c.key)} className="flex w-full items-center gap-2 px-3 py-2 text-left">
+                              <span
+                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                                  picked ? "border-primary bg-primary text-white" : "border-line"
+                                }`}
+                              >
+                                {picked && <Check size={11} strokeWidth={3} />}
+                              </span>
+                              <span className={`min-w-0 flex-1 truncate text-[13px] ${picked ? "text-primary" : "text-[#4A463C]"}`}>
+                                {c.chapter}
+                              </span>
+                              <span className="shrink-0 text-[11px] text-muted">{c.count} 题</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+              {chapterTree.length === 0 && <p className="text-[12px] text-muted">该题库暂无可选章节</p>}
             </div>
+          ) : (
             <div className="flex max-h-[220px] flex-wrap gap-2 overflow-y-auto">
-              {(scopeTab === "books" ? bank.books : scopeTab === "chapters" ? chapters : kps).map((v) => {
+              {(scopeTab === "books" ? bank.books : kps).map((v) => {
                 const on = s.scope[scopeTab].includes(v);
                 return (
                   <button
@@ -239,15 +346,20 @@ export default function SettingsClient({
                   </button>
                 );
               })}
-              {(scopeTab === "books" ? bank.books : scopeTab === "chapters" ? chapters : kps).length === 0 && (
+              {(scopeTab === "books" ? bank.books : kps).length === 0 && (
                 <p className="text-[12px] text-muted">该题库暂无可选范围</p>
               )}
             </div>
-            {!s.scope.books.length && !s.scope.chapters.length && !s.scope.kps.length && (
-              <p className="mt-2 text-[12px] text-badicon">请至少选择 1 个范围，否则无法开始专项学</p>
-            )}
-          </div>
-        )}
+          )}
+
+          <p className="mt-2 text-[12px] text-muted">
+            {s.scope.chapters.length || s.scope.books.length || s.scope.kps.length
+              ? `已选 ${s.scope.chapters.length} 章${s.scope.books.length ? `、${s.scope.books.length} 册` : ""}${
+                  s.scope.kps.length ? `、${s.scope.kps.length} 个知识点` : ""
+                }${s.scope.chapters.length ? `，共 ${selectedQuestions} 题` : ""}`
+              : "未选 = 全库出题，随时可回来收窄范围"}
+          </p>
+        </div>
       </section>
 
       {/* 签到表 */}
@@ -299,7 +411,7 @@ export default function SettingsClient({
       <div className="pt-1 text-center">
         <button
           onClick={async () => {
-            if (!confirm("恢复默认设置？题库、年级、题量、模式都会回到初始值。")) return;
+            if (!confirm("恢复默认设置？题库、年级、题量、模式、章节范围都会回到初始值。")) return;
             const res = await fetch("/api/settings", { method: "POST" });
             const data = await res.json();
             setS(data);

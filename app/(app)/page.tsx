@@ -4,8 +4,9 @@ import { ChevronRight, Repeat2, Trophy, NotebookPen } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { BANKS, DIFFICULTY, MODES, bankName } from "@/lib/banks";
-import { countDueReview, countLearnable, getSettings } from "@/lib/study";
+import { countBankQuestions, countDueReview, countLearnable, getSettings, scopeChapterKeys } from "@/lib/study";
 import { dayKey } from "@/lib/questions";
+import { buildChapterTree, scopeLabel } from "@/lib/textbook";
 import HomeHero from "@/components/HomeHero";
 import CheckinButton from "@/components/CheckinButton";
 
@@ -22,9 +23,9 @@ export default async function HomePage() {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  const [total, remaining, todayLearned, dueReview, mistakeCount, checked, rankRow] = await Promise.all([
-    prisma.question.count({ where: { bank: settings.bank, status: "published", deletedAt: null } }),
-    countLearnable(user.id, settings.bank),
+  const [total, remaining, todayLearned, dueReview, mistakeCount, checked, rankRow, qRows] = await Promise.all([
+    countBankQuestions(settings.bank, settings.scope),
+    countLearnable(user.id, settings.bank, settings.scope),
     prisma.attempt.count({ where: { userId: user.id, createdAt: { gte: todayStart } } }),
     countDueReview(user.id, settings.bank),
     prisma.mistakeItem.count({ where: { userId: user.id, bank: settings.bank, status: "active" } }),
@@ -35,7 +36,15 @@ export default async function HomePage() {
       _count: { userId: true },
       orderBy: { _count: { userId: "desc" } },
     }),
+    prisma.question.findMany({
+      where: { bank: settings.bank, status: "published", deletedAt: null },
+      select: { book: true, chapter: true },
+    }),
   ]);
+
+  const chapterTree = buildChapterTree(qRows, bank.books);
+  const chapterKeys = Array.from(scopeChapterKeys(settings.scope));
+  const rangeText = scopeLabel(chapterTree, new Set(chapterKeys));
 
   const myRank = rankRow.findIndex((r) => r.userId === user.id) + 1;
   const modeLabel = MODES.find((m) => m.key === settings.mode)?.label ?? "混合随机学";
@@ -68,6 +77,9 @@ export default async function HomePage() {
         total={total}
         difficulty={DIFFICULTY[settings.grade === "高三" ? 3 : 1]}
         banks={BANKS.map((b) => ({ key: b.key, name: b.name, short: b.short, books: b.books }))}
+        chapterTree={chapterTree}
+        chapterKeys={chapterKeys}
+        rangeText={rangeText}
       />
 
       <section className="space-y-2.5">

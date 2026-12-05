@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
 import RichText from "@/components/RichText";
 import { BANKS, DIFFICULTY } from "@/lib/banks";
+import { TEXTBOOK_MAP } from "@/lib/textbook";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -208,7 +209,15 @@ export default function QuestionEditor() {
               </select>
             </Field>
             <Field label="册">
-              <select value={f.book} onChange={(e) => set("book", e.target.value)} className={input}>
+              <select
+                value={f.book}
+                onChange={(e) => {
+                  const book = e.target.value;
+                  const first = TEXTBOOK_MAP[book]?.chapters[0];
+                  setF((prev) => ({ ...prev, book, chapter: first?.name ?? "", section: "" }));
+                }}
+                className={input}
+              >
                 {(BANKS.find((b) => b.key === f.bank)?.books ?? []).map((b) => (
                   <option key={b} value={b}>
                     {b}
@@ -216,11 +225,37 @@ export default function QuestionEditor() {
                 ))}
               </select>
             </Field>
-            <Field label="章">
-              <input value={f.chapter} onChange={(e) => set("chapter", e.target.value)} className={input} placeholder="第4章 细胞的物质输入和输出" />
+            <Field label="章（教材目录）">
+              <select
+                value={f.chapter}
+                onChange={(e) => setF((prev) => ({ ...prev, chapter: e.target.value, section: "" }))}
+                className={input}
+              >
+                <option value="">请选择章节</option>
+                {(TEXTBOOK_MAP[f.book]?.chapters ?? []).map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+                {f.chapter &&
+                  !(TEXTBOOK_MAP[f.book]?.chapters ?? []).some((c) => c.name === f.chapter) && (
+                    <option value={f.chapter}>{f.chapter}（未归类，建议改选目录章节）</option>
+                  )}
+              </select>
             </Field>
-            <Field label="节">
-              <input value={f.section} onChange={(e) => set("section", e.target.value)} className={input} placeholder="第2节 主动运输与胞吞胞吐" />
+            <Field label="节（可手填实验名）">
+              <input
+                value={f.section}
+                list="section-options"
+                onChange={(e) => set("section", e.target.value)}
+                className={input}
+                placeholder="第2节 主动运输与胞吞胞吐"
+              />
+              <datalist id="section-options">
+                {(TEXTBOOK_MAP[f.book]?.chapters.find((c) => c.name === f.chapter)?.sections ?? []).map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
             </Field>
             <Field label="知识点（分号分隔）">
               <input value={f.knowledgePoints} onChange={(e) => set("knowledgePoints", e.target.value)} className={input} placeholder="物质跨膜运输;载体蛋白" />

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { BANKS, BANK_MAP, DIFFICULTY, TYPE_LABEL } from "@/lib/banks";
 import QuestionRowActions from "@/components/admin/QuestionRowActions";
 import { fmt, plainText } from "@/lib/questions";
+import { bookShort } from "@/lib/textbook";
 
 export const dynamic = "force-dynamic";
 
@@ -127,7 +128,7 @@ export default async function AdminQuestionsPage({
               <tr className="border-b border-line bg-inner text-left text-[12px] text-muted">
                 <th className="px-3 py-2.5 font-normal">题号</th>
                 <th className="px-3 py-2.5 font-normal">题干</th>
-                <th className="px-3 py-2.5 font-normal">题库 / 册</th>
+                <th className="px-3 py-2.5 font-normal">题库 / 教材·章节</th>
                 <th className="px-3 py-2.5 font-normal">类型</th>
                 <th className="px-3 py-2.5 font-normal">难度</th>
                 <th className="px-3 py-2.5 font-normal">状态</th>
@@ -153,7 +154,9 @@ export default async function AdminQuestionsPage({
                   <td className="px-3 py-2.5 text-[12px] text-muted">
                     {BANK_MAP[r.bank]?.short ?? r.bank}
                     <br />
-                    <span className="text-[11px]">{r.book}</span>
+                    <span className="text-[11px]" title={`${r.book} ${r.chapter}`}>
+                      {bookShort(r.book)} · {r.chapter}
+                    </span>
                   </td>
                   <td className="px-3 py-2.5 text-[12px]">{TYPE_LABEL[r.type] ?? r.type}</td>
                   <td className="px-3 py-2.5 text-[12px]">{DIFFICULTY[r.difficulty]}</td>

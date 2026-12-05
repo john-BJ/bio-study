@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ChevronDown, Loader2, RotateCcw, Trash2, X } from "lucide-react";
 import RichText from "@/components/RichText";
 import { BANKS, BANK_MAP, TYPE_LABEL } from "@/lib/banks";
+import { bookShort } from "@/lib/textbook";
 import { fmt, plainText } from "@/lib/questions";
 
 interface Item {
@@ -234,9 +235,10 @@ export default function MistakesClient() {
                     />
                   </button>
 
-                  <div className="mt-2.5 flex items-center justify-between">
-                    <span className="text-[11px] text-muted">
-                      {BANK_MAP[item.bank]?.short ?? item.bank} · {TYPE_LABEL[item.type] ?? "单选"} · {item.book}
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate text-[11px] text-muted" title={`${item.book} ${item.chapter}`}>
+                      {BANK_MAP[item.bank]?.short ?? item.bank} · {TYPE_LABEL[item.type] ?? "单选"} · {bookShort(item.book)}
+                      {item.chapter ? ` · ${item.chapter}` : ""}
                     </span>
                     <div className="flex items-center gap-3">
                       <button

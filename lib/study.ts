@@ -10,6 +10,7 @@ import {
   GRADES,
 } from "./banks";
 import { QueueItem, buildOptionOrder, kps, parseJSON, shuffle, smoothByKnowledge } from "./questions";
+import { chapterKeySet, inChapterScope, questionChapterNo } from "./textbook";
 
 export interface Scope {
   books: string[];
@@ -44,7 +45,13 @@ export function normalizeSettings(raw: {
   const grade = GRADES.includes(raw.grade as (typeof GRADES)[number]) ? raw.grade : DEFAULT_SETTINGS.grade;
   const count = Math.min(COUNT_MAX, Math.max(COUNT_MIN, Math.round(raw.count / COUNT_STEP) * COUNT_STEP));
   const mode = ["sequence", "random", "topic"].includes(raw.mode) ? raw.mode : "random";
-  const scope = parseJSON<Scope>(raw.scope, { books: [], chapters: [], kps: [] });
+  const parsedScope = parseJSON<Scope>(raw.scope, { books: [], chapters: [], kps: [] });
+  // 章节统一成「教材｜章」标准键，历史数据里的原始章名也在这里归一
+  const scope: Scope = {
+    books: Array.isArray(parsedScope.books) ? parsedScope.books.map(String) : [],
+    chapters: Array.from(chapterKeySet(Array.isArray(parsedScope.chapters) ? parsedScope.chapters : [])),
+    kps: Array.isArray(parsedScope.kps) ? parsedScope.kps.map(String) : [],
+  };
   return { bank, grade, count, mode, scope };
 }
 
@@ -89,6 +96,33 @@ function chapterNo(text: string) {
   return m ? Number(m[1]) : 999;
 }
 
+/** 范围是否为空（空 = 全库） */
+export function hasScope(scope: Scope | undefined | null) {
+  if (!scope) return false;
+  return !!(scope.books?.length || scope.chapters?.length || scope.kps?.length);
+}
+
+/** 章节范围归一（兼容旧设置里的原始章节名） */
+export function scopeChapterKeys(scope: Scope | undefined | null) {
+  return chapterKeySet(scope?.chapters ?? []);
+}
+
+type ScopedRow = { book: string; chapter: string; knowledgePoints: string };
+
+/** 按设置里的册 / 章 / 知识点过滤题目 */
+export function filterByScope<T extends ScopedRow>(rows: T[], scope: Scope | undefined | null): T[] {
+  if (!hasScope(scope)) return rows;
+  const books = scope!.books ?? [];
+  const keys = scopeChapterKeys(scope);
+  const scopeKps = scope!.kps ?? [];
+  return rows.filter((q) => {
+    const bookOk = !books.length || books.includes(q.book);
+    const chapterOk = inChapterScope(q, keys);
+    const kpOk = !scopeKps.length || kps(q).some((k) => scopeKps.includes(k));
+    return bookOk && chapterOk && kpOk;
+  });
+}
+
 export async function attemptedQuestionIds(userId: string) {
   const rows = await prisma.attempt.findMany({
     where: { userId, isRepeat: false },
@@ -98,11 +132,26 @@ export async function attemptedQuestionIds(userId: string) {
   return rows.map((r) => r.questionId);
 }
 
-export async function countLearnable(userId: string, bank: string) {
-  const ids = await attemptedQuestionIds(userId);
-  return prisma.question.count({
-    where: { bank, status: "published", deletedAt: null, id: { notIn: ids } },
+/** 当前题库在所选章节范围内的题目总数 */
+export async function countBankQuestions(bank: string, scope?: Scope | null) {
+  if (!hasScope(scope)) {
+    return prisma.question.count({ where: { bank, status: "published", deletedAt: null } });
+  }
+  const rows = await prisma.question.findMany({
+    where: { bank, status: "published", deletedAt: null },
+    select: { book: true, chapter: true, knowledgePoints: true },
   });
+  return filterByScope(rows, scope).length;
+}
+
+/** 当前题库在所选章节范围内、还没做过的题数 */
+export async function countLearnable(userId: string, bank: string, scope?: Scope | null) {
+  const attempted = new Set(await attemptedQuestionIds(userId));
+  const rows = await prisma.question.findMany({
+    where: { bank, status: "published", deletedAt: null },
+    select: { id: true, book: true, chapter: true, knowledgePoints: true },
+  });
+  return filterByScope(rows, scope).filter((r) => !attempted.has(r.id)).length;
 }
 
 export async function countDueReview(userId: string, bank?: string) {
@@ -119,11 +168,17 @@ export async function countDueReview(userId: string, bank?: string) {
 export async function buildLearnQueue(
   userId: string,
   settings: UserSettings
-): Promise<{ items: QueueItem[]; remaining: number }> {
-  const attempted = await attemptedQuestionIds(userId);
+): Promise<{ items: QueueItem[]; remaining: number; poolTotal: number; reason?: string }> {
+  const attempted = new Set(await attemptedQuestionIds(userId));
   const bankMeta = BANKS.find((b) => b.key === settings.bank);
+
+  // 专项学必须先选范围；其余模式不选范围即为全库
+  if (settings.mode === "topic" && !hasScope(settings.scope)) {
+    return { items: [], remaining: 0, poolTotal: 0, reason: "no-scope" };
+  }
+
   const rows = await prisma.question.findMany({
-    where: { bank: settings.bank, status: "published", deletedAt: null, id: { notIn: attempted } },
+    where: { bank: settings.bank, status: "published", deletedAt: null },
     select: {
       id: true,
       book: true,
@@ -135,20 +190,12 @@ export async function buildLearnQueue(
     },
   });
 
-  let pool = rows;
-  if (settings.mode === "topic") {
-    const { books, chapters, kps: scopeKps } = settings.scope;
-    if (!books.length && !chapters.length && !scopeKps.length) return { items: [], remaining: 0 };
-    pool = rows.filter((q) => {
-      const kpList = kps(q);
-      const bookOk = !books.length || books.includes(q.book);
-      const chapterOk = !chapters.length || chapters.includes(q.chapter);
-      const kpOk = !scopeKps.length || kpList.some((k) => scopeKps.includes(k));
-      return bookOk && chapterOk && kpOk;
-    });
-  }
+  // 章节范围对顺序学 / 随机学 / 专项学同时生效
+  const scoped = filterByScope(rows, settings.scope);
+  const pool = scoped.filter((q) => !attempted.has(q.id));
 
   const remaining = pool.length;
+  const poolTotal = scoped.length;
   let picked;
 
   if (settings.mode === "sequence") {
@@ -156,7 +203,7 @@ export async function buildLearnQueue(
     picked = [...pool].sort((a, b) => {
       const bi = bookOrder.indexOf(a.book) - bookOrder.indexOf(b.book);
       if (bi !== 0) return bi;
-      const bc = chapterNo(a.chapter) - chapterNo(b.chapter);
+      const bc = questionChapterNo(a) - questionChapterNo(b);
       if (bc !== 0) return bc;
       const bs = chapterNo(a.section) - chapterNo(b.section);
       if (bs !== 0) return bs;
@@ -175,7 +222,7 @@ export async function buildLearnQueue(
     repeatOf: null,
     answered: false,
   }));
-  return { items, remaining };
+  return { items, remaining, poolTotal };
 }
 
 export async function buildReviewQueue(userId: string, bank: string, limit: number) {

@@ -1,4 +1,5 @@
 import { BANK_KEYS } from "./banks";
+import { chapterName, findTextbook } from "./textbook";
 
 const TYPES = ["single", "multiple", "judge", "exp", "chart"];
 
@@ -38,9 +39,14 @@ export function validateQuestionInput(raw: Record<string, unknown>): {
   if (!TYPES.includes(type)) errors.push({ field: "type", message: "题型不合法" });
 
   const book = str("book");
+  const tb = findTextbook(book);
   if (!book) errors.push({ field: "book", message: "请填写册" });
+  else if (!tb) errors.push({ field: "book", message: "册不在教材目录：必修1 / 必修2 / 选必1 / 选必2 / 选必3" });
   const chapter = str("chapter");
   if (!chapter) errors.push({ field: "chapter", message: "请填写章" });
+  else if (tb && !tb.chapters.some((c) => c.name === chapterName(book, chapter))) {
+    errors.push({ field: "chapter", message: "章不在教材目录，请从「第N章」中选择" });
+  }
 
   const stem = str("stem");
   if (!stem) errors.push({ field: "stem", message: "题干不能为空" });
@@ -93,8 +99,8 @@ export function validateQuestionInput(raw: Record<string, unknown>): {
     errors: [],
     data: {
       bank,
-      book,
-      chapter,
+      book: tb?.book ?? book,
+      chapter: chapterName(book, chapter),
       section: str("section"),
       knowledgePoints,
       type,

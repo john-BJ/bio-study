@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Check, ChevronDown, ImageOff, Loader2, PlayCircle, X } from "lucide-react";
 import RichText from "@/components/RichText";
 import { DIFFICULTY, TYPE_LABEL } from "@/lib/banks";
+import { bookShort } from "@/lib/textbook";
 
 interface OptionView {
   key: string;
@@ -345,14 +346,22 @@ export default function StudyRunner() {
             <span className="absolute right-4 top-3 text-[11px] text-muted">重做</span>
           )}
 
-          {/* 标签行 */}
-          <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-            <span>{DIFFICULTY[q.difficulty] ?? "基础"}</span>
-            <span className="text-[#D8D2C2]">·</span>
-            <span>{q.book}</span>
-            <span className="text-[#D8D2C2]">·</span>
-            <span className="truncate">{q.knowledgePoints[0] ?? q.chapter}</span>
-            <span className="ml-auto shrink-0">{TYPE_LABEL[q.type] ?? "单选"}</span>
+          {/* 标签行：难度 · 教材 · 章节 */}
+          <div className="mb-3 flex items-start justify-between gap-2 text-[12px] text-muted">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span>{DIFFICULTY[q.difficulty] ?? "基础"}</span>
+              <span className="text-[#D8D2C2]">·</span>
+              <span className="shrink-0 rounded-[4px] bg-inner px-1.5 py-0.5 text-[11px] text-[#5A564B]">
+                {bookShort(q.book)}
+              </span>
+              <span className="truncate" title={`${q.book} ${q.chapter}`}>
+                {q.chapter}
+              </span>
+              {q.knowledgePoints[0] && (
+                <span className="hidden truncate text-[11px] sm:inline">· {q.knowledgePoints[0]}</span>
+              )}
+            </div>
+            <span className="shrink-0">{TYPE_LABEL[q.type] ?? "单选"}</span>
           </div>
 
           {/* 题干 */}

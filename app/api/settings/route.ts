@@ -3,6 +3,7 @@ import { apiUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getSettings, saveSettings, UserSettings } from "@/lib/study";
 import { BANKS, COUNT_MAX, COUNT_MIN, COUNT_STEP, GRADES } from "@/lib/banks";
+import { chapterKeySet } from "@/lib/textbook";
 
 export async function GET() {
   const { user, error } = await apiUser();
@@ -22,6 +23,8 @@ export async function PUT(req: NextRequest) {
     patch.bank = bank.key;
     // 切换题库时按册自动预选年级
     patch.grade = bank.grade;
+    // 册 / 章节都属于具体题库，换库时清空旧范围，避免选中别的册的章节
+    if (!body.scope) patch.scope = { books: [], chapters: [], kps: [] };
   }
   if (typeof body.grade === "string") {
     if (!GRADES.includes(body.grade)) return Response.json({ error: "年级不合法" }, { status: 400 });
@@ -43,9 +46,10 @@ export async function PUT(req: NextRequest) {
   if (body.scope && typeof body.scope === "object") {
     const s = body.scope as { books?: unknown; chapters?: unknown; kps?: unknown };
     patch.scope = {
-      books: Array.isArray(s.books) ? s.books.map(String) : [],
-      chapters: Array.isArray(s.chapters) ? s.chapters.map(String) : [],
-      kps: Array.isArray(s.kps) ? s.kps.map(String) : [],
+      books: Array.isArray(s.books) ? s.books.map(String).filter(Boolean) : [],
+      // 章节统一归档成「教材｜章」标准键，兼容旧数据里的原始章名
+      chapters: Array.from(chapterKeySet(Array.isArray(s.chapters) ? s.chapters.map(String) : [])),
+      kps: Array.isArray(s.kps) ? s.kps.map(String).filter(Boolean) : [],
     };
   }
 

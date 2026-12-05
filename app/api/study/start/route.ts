@@ -1,17 +1,34 @@
 import { NextRequest } from "next/server";
 import { apiUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { buildLearnQueue, buildReviewQueue, findActiveSession, getSettings } from "@/lib/study";
+import { buildLearnQueue, buildReviewQueue, findActiveSession, getSettings, hasScope, saveSettings, Scope } from "@/lib/study";
 import { buildOptionOrder } from "@/lib/questions";
 
-/** 开新一轮：mode=learn | review */
+/** 只接受 books / chapters / kps 三个字符串数组 */
+function readScope(raw: unknown): Scope | null {
+  if (!raw || typeof raw !== "object") return null;
+  const s = raw as { books?: unknown; chapters?: unknown; kps?: unknown };
+  return {
+    books: Array.isArray(s.books) ? s.books.map(String).filter(Boolean) : [],
+    chapters: Array.isArray(s.chapters) ? s.chapters.map(String).filter(Boolean) : [],
+    kps: Array.isArray(s.kps) ? s.kps.map(String).filter(Boolean) : [],
+  };
+}
+
+/** 开新一轮：mode=learn | review | wrong；body.scope 可临时指定章节范围 */
 export async function POST(req: NextRequest) {
   const { user, error } = await apiUser();
   if (error) return error;
   const body = await req.json().catch(() => ({}));
-  const settings = await getSettings(user!.id);
   const mode = body.mode === "review" ? "review" : body.mode === "wrong" ? "practice" : "learn";
-  const force = !!body.force;
+
+  // 前端带了章节范围：保存为学习设置，并按新范围强制开新轮
+  const scopePatch = readScope(body.scope);
+  let settings = await getSettings(user!.id);
+  if (scopePatch) {
+    settings = await saveSettings(user!.id, { scope: scopePatch });
+  }
+  const force = !!body.force || !!scopePatch;
 
   if (mode === "practice") {
     await prisma.studySession.updateMany({
@@ -59,6 +76,18 @@ export async function POST(req: NextRequest) {
     const r = await buildLearnQueue(user!.id, settings);
     items = r.items;
     available = r.remaining;
+    if (!items.length && r.reason === "no-scope") {
+      return Response.json(
+        { error: "专项学需要先选择章节范围", empty: true, needScope: true },
+        { status: 409 }
+      );
+    }
+    if (!items.length && hasScope(settings.scope)) {
+      return Response.json(
+        { error: "所选章节范围内暂无可练题目，换个范围试试", empty: true },
+        { status: 409 }
+      );
+    }
   }
 
   if (!items.length) {
@@ -79,5 +108,10 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  return Response.json({ sessionId: session.id, resumed: false, plannedTotal: items.length, available });
+  return Response.json({
+    sessionId: session.id,
+    resumed: false,
+    plannedTotal: items.length,
+    available,
+  });
 }

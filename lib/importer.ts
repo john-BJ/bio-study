@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
 import { BANK_KEYS } from "./banks";
+import { chapterName, findTextbook } from "./textbook";
 
 export const IMPORT_HEADERS = [
   "id",
@@ -120,6 +121,15 @@ export function validateRow(raw: Record<string, string>, rowNo: number): RowResu
   if (!book) errors.push("book 为空");
   if (!chapter) errors.push("chapter 为空");
 
+  // 章节归类：册 / 章必须能落到教材目录，落不上给告警（不阻断导入）
+  const textbook = findTextbook(book);
+  const chapterCanon = chapterName(book, chapter);
+  if (book && !textbook) {
+    warnings.push(`册不在教材目录，按原文归类：${book}`);
+  } else if (chapter && textbook && !textbook.chapters.some((c) => c.name === chapterCanon)) {
+    warnings.push(`章不在教材目录，按原文归类：${chapter}`);
+  }
+
   const options: { key: string; text: string; note?: string }[] = [];
   const distractors: Record<string, string> = {};
   for (const L of LETTERS) {
@@ -169,8 +179,8 @@ export function validateRow(raw: Record<string, string>, rowNo: number): RowResu
     data: {
       id: id || undefined,
       bank,
-      book,
-      chapter,
+      book: textbook?.book ?? book,
+      chapter: chapterCanon,
       section,
       knowledgePoints: splitMulti(raw.knowledge_points ?? ""),
       type,
