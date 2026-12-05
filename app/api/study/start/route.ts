@@ -50,7 +50,13 @@ export async function POST(req: NextRequest) {
   let items;
   let available = 0;
   if (mode === "review") {
-    const r = await buildReviewQueue(user!.id, settings.bank, settings.count);
+    // 复习默认全库到期题；开启 reviewScope 后只抽所选章节范围内的到期题
+    const r = await buildReviewQueue(
+      user!.id,
+      settings.bank,
+      settings.count,
+      settings.reviewScope ? settings.scope : null
+    );
     items = r.items;
     available = r.available;
   } else if (mode === "practice") {

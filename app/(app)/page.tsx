@@ -27,7 +27,7 @@ export default async function HomePage() {
     countBankQuestions(settings.bank, settings.scope),
     countLearnable(user.id, settings.bank, settings.scope),
     prisma.attempt.count({ where: { userId: user.id, createdAt: { gte: todayStart } } }),
-    countDueReview(user.id, settings.bank),
+    countDueReview(user.id, settings.bank, settings.reviewScope ? settings.scope : null),
     prisma.mistakeItem.count({ where: { userId: user.id, bank: settings.bank, status: "active" } }),
     prisma.checkin.findUnique({ where: { userId_date: { userId: user.id, date: dayKey() } } }),
     prisma.attempt.groupBy({
@@ -45,6 +45,7 @@ export default async function HomePage() {
   const chapterTree = buildChapterTree(qRows, bank.books);
   const chapterKeys = Array.from(scopeChapterKeys(settings.scope));
   const rangeText = scopeLabel(chapterTree, new Set(chapterKeys));
+  const reviewScoped = settings.reviewScope && chapterKeys.length > 0;
 
   const myRank = rankRow.findIndex((r) => r.userId === user.id) + 1;
   const modeLabel = MODES.find((m) => m.key === settings.mode)?.label ?? "混合随机学";
@@ -88,7 +89,13 @@ export default async function HomePage() {
           disabled={dueReview === 0}
           icon={<Repeat2 size={18} strokeWidth={1.5} />}
           title="复习"
-          hint={dueReview > 0 ? `${dueReview} 题到期` : "暂无到期题目"}
+          hint={
+            dueReview > 0
+              ? `${dueReview} 题到期${reviewScoped ? "（限所选章节）" : ""}`
+              : reviewScoped
+                ? "所选章节暂无到期题目"
+                : "暂无到期题目"
+          }
           value={dueReview}
         />
         <FeatureRow

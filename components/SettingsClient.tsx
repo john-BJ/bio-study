@@ -12,6 +12,7 @@ interface Settings {
   count: number;
   mode: string;
   scope: { books: string[]; chapters: string[]; kps: string[] };
+  reviewScope: boolean;
 }
 interface BankItem {
   key: string;
@@ -359,6 +360,32 @@ export default function SettingsClient({
                 }${s.scope.chapters.length ? `，共 ${selectedQuestions} 题` : ""}`
               : "未选 = 全库出题，随时可回来收窄范围"}
           </p>
+
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-line bg-white px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium">复习也按此范围</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                {s.reviewScope
+                  ? "开启：复习只抽所选范围内的到期题"
+                  : "关闭：复习仍按全库到期队列抽取"}
+              </p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={s.reviewScope}
+              aria-label="复习也按章节范围"
+              onClick={() => save({ reviewScope: !s.reviewScope })}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                s.reviewScope ? "bg-primary" : "bg-[#E7E2D4]"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${
+                  s.reviewScope ? "left-[22px]" : "left-0.5"
+                }`}
+              />
+            </button>
+          </div>
         </div>
       </section>
 

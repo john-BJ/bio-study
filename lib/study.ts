@@ -24,6 +24,8 @@ export interface UserSettings {
   count: number;
   mode: string;
   scope: Scope;
+  /** 复习是否也只在所选章节范围内抽题 */
+  reviewScope: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   count: COUNT_DEFAULT,
   mode: "random",
   scope: { books: [], chapters: [], kps: [] },
+  reviewScope: false,
 };
 
 export function normalizeSettings(raw: {
@@ -40,6 +43,7 @@ export function normalizeSettings(raw: {
   count: number;
   mode: string;
   scope: string;
+  reviewScope?: boolean | null;
 }): UserSettings {
   const bank = BANK_KEYS.includes(raw.bank as BankKey) ? raw.bank : DEFAULT_SETTINGS.bank;
   const grade = GRADES.includes(raw.grade as (typeof GRADES)[number]) ? raw.grade : DEFAULT_SETTINGS.grade;
@@ -52,7 +56,7 @@ export function normalizeSettings(raw: {
     chapters: Array.from(chapterKeySet(Array.isArray(parsedScope.chapters) ? parsedScope.chapters : [])),
     kps: Array.isArray(parsedScope.kps) ? parsedScope.kps.map(String) : [],
   };
-  return { bank, grade, count, mode, scope };
+  return { bank, grade, count, mode, scope, reviewScope: !!raw.reviewScope };
 }
 
 export async function getSettings(userId: string): Promise<UserSettings> {
@@ -66,6 +70,7 @@ export async function getSettings(userId: string): Promise<UserSettings> {
         count: DEFAULT_SETTINGS.count,
         mode: DEFAULT_SETTINGS.mode,
         scope: JSON.stringify(DEFAULT_SETTINGS.scope),
+        reviewScope: DEFAULT_SETTINGS.reviewScope,
       },
     });
   }
@@ -80,6 +85,7 @@ export async function saveSettings(userId: string, patch: Partial<UserSettings>)
     count: patch.count ?? current.count,
     mode: patch.mode ?? current.mode,
     scope: JSON.stringify(patch.scope ?? current.scope),
+    reviewScope: patch.reviewScope ?? current.reviewScope,
   });
   await prisma.settings.upsert({
     where: { userId },
@@ -109,18 +115,22 @@ export function scopeChapterKeys(scope: Scope | undefined | null) {
 
 type ScopedRow = { book: string; chapter: string; knowledgePoints: string };
 
-/** 按设置里的册 / 章 / 知识点过滤题目 */
-export function filterByScope<T extends ScopedRow>(rows: T[], scope: Scope | undefined | null): T[] {
-  if (!hasScope(scope)) return rows;
+/** 单题是否落在册 / 章 / 知识点范围内；范围为空视为全部 */
+export function matchesScope(q: ScopedRow, scope: Scope | undefined | null) {
+  if (!hasScope(scope)) return true;
   const books = scope!.books ?? [];
   const keys = scopeChapterKeys(scope);
   const scopeKps = scope!.kps ?? [];
-  return rows.filter((q) => {
-    const bookOk = !books.length || books.includes(q.book);
-    const chapterOk = inChapterScope(q, keys);
-    const kpOk = !scopeKps.length || kps(q).some((k) => scopeKps.includes(k));
-    return bookOk && chapterOk && kpOk;
-  });
+  const bookOk = !books.length || books.includes(q.book);
+  const chapterOk = inChapterScope(q, keys);
+  const kpOk = !scopeKps.length || kps(q).some((k) => scopeKps.includes(k));
+  return bookOk && chapterOk && kpOk;
+}
+
+/** 按设置里的册 / 章 / 知识点过滤题目 */
+export function filterByScope<T extends ScopedRow>(rows: T[], scope: Scope | undefined | null): T[] {
+  if (!hasScope(scope)) return rows;
+  return rows.filter((q) => matchesScope(q, scope));
 }
 
 export async function attemptedQuestionIds(userId: string) {
@@ -154,16 +164,26 @@ export async function countLearnable(userId: string, bank: string, scope?: Scope
   return filterByScope(rows, scope).filter((r) => !attempted.has(r.id)).length;
 }
 
-export async function countDueReview(userId: string, bank?: string) {
-  return prisma.reviewItem.count({
-    where: {
-      userId,
-      mastered: false,
-      nextReviewAt: { lte: new Date() },
-      ...(bank ? { bank } : {}),
-    },
+/** 到期复习题数；传 scope 时只统计落在范围内的题 */
+export async function countDueReview(userId: string, bank?: string, scope?: Scope | null) {
+  const where = {
+    userId,
+    mastered: false,
+    nextReviewAt: { lte: new Date() },
+    ...(bank ? { bank } : {}),
+  };
+  if (!hasScope(scope)) return prisma.reviewItem.count({ where });
+
+  const due = await prisma.reviewItem.findMany({ where, select: { questionId: true } });
+  if (!due.length) return 0;
+  const qs = await prisma.question.findMany({
+    where: { id: { in: due.map((d) => d.questionId) } },
+    select: { book: true, chapter: true, knowledgePoints: true },
   });
+  return qs.filter((q) => matchesScope(q, scope)).length;
 }
+
+/** 未到期复习题数；传 scope 时只统计范围内的题 */
 
 export async function buildLearnQueue(
   userId: string,
@@ -225,24 +245,32 @@ export async function buildLearnQueue(
   return { items, remaining, poolTotal };
 }
 
-export async function buildReviewQueue(userId: string, bank: string, limit: number) {
+export async function buildReviewQueue(
+  userId: string,
+  bank: string,
+  limit: number,
+  scope?: Scope | null
+) {
+  const scoped = hasScope(scope);
   const due = await prisma.reviewItem.findMany({
     where: { userId, bank, mastered: false, nextReviewAt: { lte: new Date() } },
     orderBy: { nextReviewAt: "asc" },
-    take: limit * 2,
+    // 按章节过滤时多取一些，避免前面全是范围外的题把队列取空
+    take: limit * (scoped ? 6 : 2),
   });
   if (!due.length) return { items: [] as QueueItem[], available: 0 };
 
   const ids = due.map((d) => d.questionId);
   const qs = await prisma.question.findMany({
     where: { id: { in: ids }, status: "published", deletedAt: null },
-    select: { id: true, type: true, options: true },
+    select: { id: true, type: true, options: true, book: true, chapter: true, knowledgePoints: true },
   });
   const map = new Map(qs.map((q) => [q.id, q]));
   const items: QueueItem[] = [];
   for (const d of due) {
     const q = map.get(d.questionId);
     if (!q) continue;
+    if (!matchesScope(q, scope)) continue;
     items.push({
       qid: q.id,
       order: buildOptionOrder(q),

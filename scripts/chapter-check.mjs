@@ -132,6 +132,75 @@ async function main() {
   });
   ok("清空范围即全库", reset.status === 200 && reset.data.scope.chapters.length === 0);
 
+  // 8. 复习开关：默认关闭 = 全库到期题
+  const dbUser = await prisma.user.findUnique({ where: { username: USER } });
+  const inRange = await prisma.question.findFirst({
+    where: { bank: "req_theory", chapter: "第4章 细胞的物质输入和输出", status: "published", deletedAt: null },
+  });
+  const outRange = await prisma.question.findFirst({
+    where: { bank: "req_theory", chapter: "第1章 走近细胞", status: "published", deletedAt: null },
+  });
+  const past = new Date(Date.now() - 86400000);
+  const created = [];
+  for (const q of [inRange, outRange]) {
+    if (!q) continue;
+    const existed = await prisma.reviewItem.findUnique({
+      where: { userId_questionId: { userId: dbUser.id, questionId: q.id } },
+    });
+    if (!existed) created.push(q.id);
+    await prisma.reviewItem.upsert({
+      where: { userId_questionId: { userId: dbUser.id, questionId: q.id } },
+      create: { userId: dbUser.id, questionId: q.id, bank: q.bank, nextReviewAt: past, stage: 0, mastered: false },
+      update: { nextReviewAt: past, stage: 0, mastered: false },
+    });
+  }
+  ok("已构造范围内外各 1 道到期复习题", !!inRange && !!outRange);
+
+  const def = await req(j, "/api/settings");
+  ok("复习范围开关默认关闭", def.data.reviewScope === false);
+
+  const rvDefault = await req(j, "/api/study/start", { method: "POST", body: { mode: "review", force: true } });
+  const rvDefaultQs = rvDefault.data?.sessionId ? await sessionQuestions(rvDefault.data.sessionId) : [];
+  ok(
+    "关闭时复习抽取全库到期题",
+    rvDefault.status === 200 && rvDefaultQs.some((q) => q.id === outRange.id),
+    JSON.stringify(rvDefaultQs.map((q) => q.chapter))
+  );
+
+  // 9. 打开开关后，复习只抽所选章节
+  const on = await req(j, "/api/settings", {
+    method: "PUT",
+    body: { reviewScope: true, scope: { books: [], chapters: [TARGET], kps: [] } },
+  });
+  ok("复习范围开关可保存为开启", on.status === 200 && on.data.reviewScope === true);
+
+  const rvScoped = await req(j, "/api/study/start", { method: "POST", body: { mode: "review", force: true } });
+  const rvScopedQs = rvScoped.data?.sessionId ? await sessionQuestions(rvScoped.data.sessionId) : [];
+  ok("开启后复习可开轮", rvScoped.status === 200 && rvScopedQs.length > 0, JSON.stringify(rvScoped.data));
+  ok(
+    "开启后复习题目全部落在所选章节",
+    rvScopedQs.every((q) => `${q.book}｜${q.chapter}` === TARGET),
+    JSON.stringify(rvScopedQs.map((q) => q.chapter))
+  );
+  ok("范围外的到期题不会被抽到", !rvScopedQs.some((q) => q.id === outRange.id));
+
+  // 10. 关闭开关后回到全库复习，并清理测试数据
+  const off = await req(j, "/api/settings", { method: "PUT", body: { reviewScope: false } });
+  ok("复习范围开关可关闭", off.status === 200 && off.data.reviewScope === false);
+
+  const rvBack = await req(j, "/api/study/start", { method: "POST", body: { mode: "review", force: true } });
+  const rvBackQs = rvBack.data?.sessionId ? await sessionQuestions(rvBack.data.sessionId) : [];
+  ok(
+    "关闭后复习恢复全库抽取",
+    rvBack.status === 200 && rvBackQs.some((q) => q.id === outRange.id),
+    JSON.stringify(rvBackQs.map((q) => q.chapter))
+  );
+
+  if (created.length) {
+    await prisma.reviewItem.deleteMany({ where: { userId: dbUser.id, questionId: { in: created } } });
+  }
+  await prisma.settings.update({ where: { userId: dbUser.id }, data: { reviewScope: false } });
+
   console.log("\n————————————");
   console.log(`通过 ${pass} 项，失败 ${failures.length} 项`);
   if (failures.length) process.exitCode = 1;

@@ -28,14 +28,15 @@ model User {
 }
 
 model Settings {
-  id     String @id @default(cuid())
-  userId String @unique
-  bank   String @default("req_theory")
-  grade  String @default("高一")
-  count  Int    @default(15)
-  mode   String @default("random") // sequence | random | topic
-  scope  String @default("{}") // JSON {books:[],chapters:[],kps:[]}
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String  @id @default(cuid())
+  userId      String  @unique
+  bank        String  @default("req_theory")
+  grade       String  @default("高一")
+  count       Int     @default(15)
+  mode        String  @default("random") // sequence | random | topic
+  scope       String  @default("{}") // JSON {books:[],chapters:[],kps:[]}
+  reviewScope Boolean @default(false) // 复习是否也只抽所选章节范围
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Question {

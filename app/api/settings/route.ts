@@ -43,6 +43,9 @@ export async function PUT(req: NextRequest) {
     }
     patch.mode = body.mode;
   }
+  if (typeof body.reviewScope === "boolean") {
+    patch.reviewScope = body.reviewScope;
+  }
   if (body.scope && typeof body.scope === "object") {
     const s = body.scope as { books?: unknown; chapters?: unknown; kps?: unknown };
     patch.scope = {
@@ -68,7 +71,14 @@ export async function POST(req: NextRequest) {
   if (error) return error;
   await prisma.settings.updateMany({
     where: { userId: user!.id },
-    data: { bank: "req_theory", grade: "高一", count: 15, mode: "random", scope: '{"books":[],"chapters":[],"kps":[]}' },
+    data: {
+      bank: "req_theory",
+      grade: "高一",
+      count: 15,
+      mode: "random",
+      scope: '{"books":[],"chapters":[],"kps":[]}',
+      reviewScope: false,
+    },
   });
   return Response.json(await getSettings(user!.id));
 }
